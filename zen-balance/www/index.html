@@ -48,13 +48,13 @@
         .panel {
             background: var(--card-bg);
             backdrop-filter: blur(12px);
-            padding: 36px 28px;
+            padding: 32px 26px;
             border-radius: var(--radius-lg);
             width: 88%;
             max-width: 380px;
             text-align: center;
             box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
-            z-index: 10;
+            z-index: 20;
         }
 
         .hidden {
@@ -72,7 +72,7 @@
         .subtitle {
             color: var(--text-muted);
             font-size: 15px;
-            margin-bottom: 28px;
+            margin-bottom: 24px;
             line-height: 1.4;
         }
 
@@ -80,7 +80,7 @@
             background: #f3f4f6;
             padding: 16px;
             border-radius: var(--radius-md);
-            margin-bottom: 24px;
+            margin-bottom: 20px;
         }
 
         .record-label {
@@ -125,6 +125,7 @@
             font-size: 15px;
         }
 
+        /* Игровой экран (HUD) */
         #game-ui {
             position: relative;
             width: 100%;
@@ -133,17 +134,47 @@
             flex-direction: column;
             align-items: center;
             justify-content: space-between;
-            padding: 48px 20px;
+            padding: 36px 20px 44px;
+        }
+
+        .hud-header {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .hud-icon-btn {
+            background: rgba(255, 255, 255, 0.22);
+            border: 2px solid rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+            width: 48px;
+            height: 48px;
+            border-radius: 16px;
+            font-size: 18px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            backdrop-filter: blur(6px);
+            transition: transform 0.1s ease, background 0.2s ease;
+        }
+
+        .hud-icon-btn:active {
+            transform: scale(0.92);
+            background: rgba(255, 255, 255, 0.35);
         }
 
         .hud-top {
             text-align: center;
             color: #ffffff;
             text-shadow: 0 2px 10px rgba(0,0,0,0.15);
+            flex: 1;
         }
 
         .score-display {
-            font-size: 64px;
+            font-size: 62px;
             font-weight: 900;
             line-height: 1;
             font-variant-numeric: tabular-nums;
@@ -193,21 +224,71 @@
             transition: transform 0.05s linear;
         }
 
+        .hud-controls-bottom {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+        }
+
+        .boost-btn {
+            background: rgba(255, 255, 255, 0.92);
+            color: var(--text-main);
+            border: none;
+            padding: 14px 24px;
+            border-radius: 20px;
+            font-size: 15px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+            transition: transform 0.1s ease, opacity 0.2s ease;
+        }
+
+        .boost-btn:active {
+            transform: scale(0.94);
+        }
+
+        .boost-btn:disabled {
+            opacity: 0.45;
+            cursor: default;
+        }
+
         .hud-bottom {
-            color: rgba(255, 255, 255, 0.85);
+            color: rgba(255, 255, 255, 0.9);
             font-size: 14px;
             font-weight: 600;
-            background: rgba(0, 0, 0, 0.15);
+            background: rgba(0, 0, 0, 0.18);
             padding: 10px 20px;
             border-radius: 99px;
+        }
+
+        /* Оверлей паузы и отсчёта */
+        .overlay-screen {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.65);
+            backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 30;
+        }
+
+        .countdown-number {
+            font-size: 96px;
+            font-weight: 900;
+            color: #ffffff;
+            text-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
         }
     </style>
 </head>
 <body>
 
+    <!-- ГЛАВНОЕ МЕНЮ -->
     <div id="menu-screen" class="panel">
         <h1>ZEN BALANCE</h1>
-        <p class="subtitle">Положи телефон на ладонь экраном вверх и удерживай идеальный горизонт</p>
+        <p class="subtitle" id="menu-subtitle">Положи телефон на ладонь экраном вверх и удерживай идеальный горизонт</p>
         
         <div class="record-box">
             <div class="record-label">Твой рекорд</div>
@@ -215,12 +296,18 @@
         </div>
 
         <button class="btn" id="start-btn">Начать игру</button>
+        <button class="btn btn-secondary" id="calibrate-btn">Калибровать ноль</button>
     </div>
 
+    <!-- ИГРОВОЙ ЭКРАН -->
     <div id="game-ui" class="hidden">
-        <div class="hud-top">
-            <div class="score-display" id="current-score">0</div>
-            <div class="multiplier-badge" id="multiplier-badge">Множитель x1.0</div>
+        <div class="hud-header">
+            <div style="width: 48px;"></div>
+            <div class="hud-top">
+                <div class="score-display" id="current-score">0</div>
+                <div class="multiplier-badge" id="multiplier-badge">Множитель x1.0</div>
+            </div>
+            <button class="hud-icon-btn" id="pause-btn" aria-label="Пауза">❚❚</button>
         </div>
 
         <div class="level-arena" id="arena">
@@ -228,9 +315,28 @@
             <div class="bubble" id="bubble"></div>
         </div>
 
-        <div class="hud-bottom" id="status-text">Держи ровно!</div>
+        <div class="hud-controls-bottom">
+            <button class="boost-btn" id="boost-btn">⚡ Ускорить (+x1.0 и уже зона)</button>
+            <div class="hud-bottom" id="status-text">Держи ровно!</div>
+        </div>
     </div>
 
+    <!-- ОВЕРЛЕЙ ПАУЗЫ -->
+    <div id="pause-overlay" class="overlay-screen hidden">
+        <div class="panel">
+            <h1>Пауза</h1>
+            <p class="subtitle">Выровняй телефон перед продолжением</p>
+            <button class="btn" id="resume-btn">Продолжить</button>
+            <button class="btn btn-secondary" id="pause-menu-btn">В главное меню</button>
+        </div>
+    </div>
+
+    <!-- ОВЕРЛЕЙ ОБРАТНОГО ОТСЧЁТА -->
+    <div id="countdown-overlay" class="overlay-screen hidden">
+        <div class="countdown-number" id="countdown-text">3</div>
+    </div>
+
+    <!-- ЭКРАН ПРОИГРЫША -->
     <div id="gameover-screen" class="panel hidden">
         <h1>Уронил!</h1>
         <p class="subtitle" id="fail-reason">Телефон слишком сильно наклонился</p>
@@ -247,9 +353,13 @@
     <script>
         const body = document.body;
         const menuScreen = document.getElementById('menu-screen');
+        const menuSubtitle = document.getElementById('menu-subtitle');
         const gameUI = document.getElementById('game-ui');
         const gameoverScreen = document.getElementById('gameover-screen');
-        
+        const pauseOverlay = document.getElementById('pause-overlay');
+        const countdownOverlay = document.getElementById('countdown-overlay');
+        const countdownText = document.getElementById('countdown-text');
+
         const highScoreDisplay = document.getElementById('high-score-display');
         const currentScoreDisplay = document.getElementById('current-score');
         const finalScoreDisplay = document.getElementById('final-score');
@@ -257,18 +367,28 @@
         const statusText = document.getElementById('status-text');
         const bubble = document.getElementById('bubble');
         const safeZone = document.getElementById('safe-zone');
+        const boostBtn = document.getElementById('boost-btn');
 
         let isPlaying = false;
+        let isPaused = false;
         let score = 0;
         let highScore = parseInt(localStorage.getItem('zenBalanceHighScore')) || 0;
         let lastTime = 0;
         let elapsedTime = 0;
 
+        // Сырые данные датчика и смещение калибровки
+        let rawBeta = 0;
+        let rawGamma = 0;
+        let offsetBeta = 0;
+        let offsetGamma = 0;
+
         let tiltX = 0;
         let tiltY = 0;
 
         const BASE_MAX_ANGLE = 18;
+        const MIN_MAX_ANGLE = 6.5;
         let currentMaxAngle = BASE_MAX_ANGLE;
+        let boostLevel = 0;
         let lastVibrate = 0;
 
         highScoreDisplay.textContent = highScore;
@@ -288,6 +408,16 @@
             return true;
         }
 
+        // Калибровка текущего положения как нулевого
+        document.getElementById('calibrate-btn').addEventListener('click', async () => {
+            const ok = await requestSensorPermission();
+            if (!ok) return;
+            offsetBeta = rawBeta;
+            offsetGamma = rawGamma;
+            menuSubtitle.textContent = 'Ноль откалиброван под текущее положение!';
+            if (navigator.vibrate) navigator.vibrate(40);
+        });
+
         async function startGame() {
             const ok = await requestSensorPermission();
             if (!ok) return;
@@ -295,14 +425,21 @@
             try { await navigator.wakeLock?.request('screen'); } catch (e) {}
 
             isPlaying = true;
+            isPaused = false;
             score = 0;
             elapsedTime = 0;
+            boostLevel = 0;
             currentMaxAngle = BASE_MAX_ANGLE;
             tiltX = 0;
             tiltY = 0;
 
+            boostBtn.disabled = false;
+            boostBtn.textContent = '⚡ Ускорить (+x1.0 и уже зона)';
+
             menuScreen.classList.add('hidden');
             gameoverScreen.classList.add('hidden');
+            pauseOverlay.classList.add('hidden');
+            countdownOverlay.classList.add('hidden');
             gameUI.classList.remove('hidden');
             body.classList.remove('shaking');
 
@@ -310,8 +447,66 @@
             requestAnimationFrame(gameLoop);
         }
 
+        // Ускорение: моментально повышает множитель и сужает допустимый угол
+        boostBtn.addEventListener('click', () => {
+            if (!isPlaying || isPaused) return;
+            if (currentMaxAngle <= MIN_MAX_ANGLE + 1) return;
+
+            boostLevel += 1;
+            // Каждое нажатие ускоряет "виртуальное" время на 15 секунд
+            elapsedTime += 15;
+            if (navigator.vibrate) navigator.vibrate(35);
+
+            const projectedAngle = BASE_MAX_ANGLE - (elapsedTime * 0.15);
+            if (projectedAngle <= MIN_MAX_ANGLE + 1) {
+                boostBtn.disabled = true;
+                boostBtn.textContent = '🔥 Максимальное ускорение!';
+            }
+        });
+
+        // Пауза
+        document.getElementById('pause-btn').addEventListener('click', () => {
+            if (!isPlaying || isPaused) return;
+            isPaused = true;
+            body.classList.remove('shaking');
+            pauseOverlay.classList.remove('hidden');
+        });
+
+        // Продолжить с отсчётом 3-2-1
+        document.getElementById('resume-btn').addEventListener('click', () => {
+            pauseOverlay.classList.add('hidden');
+            countdownOverlay.classList.remove('hidden');
+            let count = 3;
+            countdownText.textContent = count;
+
+            const timer = setInterval(() => {
+                count -= 1;
+                if (count > 0) {
+                    countdownText.textContent = count;
+                } else {
+                    clearInterval(timer);
+                    countdownOverlay.classList.add('hidden');
+                    isPaused = false;
+                    lastTime = performance.now();
+                    requestAnimationFrame(gameLoop);
+                }
+            }, 650);
+        });
+
+        // Выход в меню из паузы
+        document.getElementById('pause-menu-btn').addEventListener('click', () => {
+            isPlaying = false;
+            isPaused = false;
+            body.classList.remove('shaking');
+            body.style.backgroundColor = '#0f172a';
+            pauseOverlay.classList.add('hidden');
+            gameUI.classList.add('hidden');
+            menuScreen.classList.remove('hidden');
+        });
+
         function endGame() {
             isPlaying = false;
+            isPaused = false;
             body.classList.remove('shaking');
             body.style.backgroundColor = '#0f172a';
 
@@ -331,14 +526,17 @@
         }
 
         window.addEventListener('deviceorientation', (event) => {
-            if (!isPlaying) return;
             if (event.beta === null || event.gamma === null) return;
-            tiltY = event.beta;
-            tiltX = event.gamma;
+            rawBeta = event.beta;
+            rawGamma = event.gamma;
+
+            if (!isPlaying || isPaused) return;
+            tiltY = rawBeta - offsetBeta;
+            tiltX = rawGamma - offsetGamma;
         });
 
         window.addEventListener('mousemove', (e) => {
-            if (!isPlaying) return;
+            if (!isPlaying || isPaused) return;
             const centerX = window.innerWidth / 2;
             const centerY = window.innerHeight / 2;
             tiltX = ((e.clientX - centerX) / centerX) * 25;
@@ -362,13 +560,13 @@
         }
 
         function gameLoop(now) {
-            if (!isPlaying) return;
+            if (!isPlaying || isPaused) return;
 
             const dt = (now - lastTime) / 1000;
             lastTime = now;
             elapsedTime += dt;
 
-            currentMaxAngle = Math.max(8, BASE_MAX_ANGLE - (elapsedTime * 0.15));
+            currentMaxAngle = Math.max(MIN_MAX_ANGLE, BASE_MAX_ANGLE - (elapsedTime * 0.15));
             const zoneScale = currentMaxAngle / BASE_MAX_ANGLE;
             safeZone.style.transform = `scale(${zoneScale})`;
 
@@ -381,7 +579,7 @@
             }
 
             const isPerfect = dangerRatio < 0.3;
-            const timeMultiplier = 1 + Math.floor(elapsedTime / 10) * 0.5;
+            const timeMultiplier = 1 + Math.floor(elapsedTime / 10) * 0.5 + (boostLevel * 0.25);
             const totalMultiplier = isPerfect ? timeMultiplier * 1.5 : timeMultiplier;
 
             score += dt * 10 * totalMultiplier;
