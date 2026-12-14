@@ -125,7 +125,6 @@
             font-size: 15px;
         }
 
-        /* Игровой экран (HUD) */
         #game-ui {
             position: relative;
             width: 100%;
@@ -148,8 +147,8 @@
             background: rgba(255, 255, 255, 0.22);
             border: 2px solid rgba(255, 255, 255, 0.35);
             color: #ffffff;
-            width: 48px;
-            height: 48px;
+            width: 52px;
+            height: 52px;
             border-radius: 16px;
             font-size: 18px;
             font-weight: 800;
@@ -210,7 +209,7 @@
             border-radius: 50%;
             border: 2px dashed rgba(255, 255, 255, 0.7);
             position: absolute;
-            transition: transform 0.2s ease;
+            transition: transform 0.35s ease-out;
         }
 
         .bubble {
@@ -221,7 +220,6 @@
             box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
             position: absolute;
             transform: translate(0px, 0px);
-            transition: transform 0.05s linear;
         }
 
         .hud-controls-bottom {
@@ -263,7 +261,6 @@
             border-radius: 99px;
         }
 
-        /* Оверлей паузы и отсчёта */
         .overlay-screen {
             position: fixed;
             inset: 0;
@@ -285,7 +282,6 @@
 </head>
 <body>
 
-    <!-- ГЛАВНОЕ МЕНЮ -->
     <div id="menu-screen" class="panel">
         <h1>ZEN BALANCE</h1>
         <p class="subtitle" id="menu-subtitle">Положи телефон на ладонь экраном вверх и удерживай идеальный горизонт</p>
@@ -299,10 +295,9 @@
         <button class="btn btn-secondary" id="calibrate-btn">Калибровать ноль</button>
     </div>
 
-    <!-- ИГРОВОЙ ЭКРАН -->
     <div id="game-ui" class="hidden">
         <div class="hud-header">
-            <div style="width: 48px;"></div>
+            <div style="width: 52px;"></div>
             <div class="hud-top">
                 <div class="score-display" id="current-score">0</div>
                 <div class="multiplier-badge" id="multiplier-badge">Множитель x1.0</div>
@@ -316,12 +311,11 @@
         </div>
 
         <div class="hud-controls-bottom">
-            <button class="boost-btn" id="boost-btn">⚡ Ускорить (+x1.0 и уже зона)</button>
+            <button class="boost-btn" id="boost-btn">⚡ Ускорить (+x0.5, окно уже)</button>
             <div class="hud-bottom" id="status-text">Держи ровно!</div>
         </div>
     </div>
 
-    <!-- ОВЕРЛЕЙ ПАУЗЫ -->
     <div id="pause-overlay" class="overlay-screen hidden">
         <div class="panel">
             <h1>Пауза</h1>
@@ -331,12 +325,10 @@
         </div>
     </div>
 
-    <!-- ОВЕРЛЕЙ ОБРАТНОГО ОТСЧЁТА -->
     <div id="countdown-overlay" class="overlay-screen hidden">
         <div class="countdown-number" id="countdown-text">3</div>
     </div>
 
-    <!-- ЭКРАН ПРОИГРЫША -->
     <div id="gameover-screen" class="panel hidden">
         <h1>Уронил!</h1>
         <p class="subtitle" id="fail-reason">Телефон слишком сильно наклонился</p>
@@ -368,26 +360,34 @@
         const bubble = document.getElementById('bubble');
         const safeZone = document.getElementById('safe-zone');
         const boostBtn = document.getElementById('boost-btn');
+        const pauseBtn = document.getElementById('pause-btn');
 
         let isPlaying = false;
         let isPaused = false;
+        let isCountingDown = false;
+        let graceTimer = 0;
+
         let score = 0;
         let highScore = parseInt(localStorage.getItem('zenBalanceHighScore')) || 0;
         let lastTime = 0;
         let elapsedTime = 0;
 
-        // Сырые данные датчика и смещение калибровки
         let rawBeta = 0;
         let rawGamma = 0;
+        let hasSensorData = false;
         let offsetBeta = 0;
         let offsetGamma = 0;
 
+        let targetTiltX = 0;
+        let targetTiltY = 0;
         let tiltX = 0;
         let tiltY = 0;
 
-        const BASE_MAX_ANGLE = 18;
-        const MIN_MAX_ANGLE = 6.5;
+        const BASE_MAX_ANGLE = 22;
+        const MIN_MAX_ANGLE = 8;
+        let targetMaxAngle = BASE_MAX_ANGLE;
         let currentMaxAngle = BASE_MAX_ANGLE;
+
         let boostLevel = 0;
         let lastVibrate = 0;
 
@@ -408,12 +408,24 @@
             return true;
         }
 
-        // Калибровка текущего положения как нулевого
+        function recalibrateToCurrentPose() {
+            if (hasSensorData) {
+                offsetBeta = rawBeta;
+                offsetGamma = rawGamma;
+            } else {
+                offsetBeta = 0;
+                offsetGamma = 0;
+            }
+            targetTiltX = 0;
+            targetTiltY = 0;
+            tiltX = 0;
+            tiltY = 0;
+        }
+
         document.getElementById('calibrate-btn').addEventListener('click', async () => {
             const ok = await requestSensorPermission();
             if (!ok) return;
-            offsetBeta = rawBeta;
-            offsetGamma = rawGamma;
+            recalibrateToCurrentPose();
             menuSubtitle.textContent = 'Ноль откалиброван под текущее положение!';
             if (navigator.vibrate) navigator.vibrate(40);
         });
@@ -426,15 +438,27 @@
 
             isPlaying = true;
             isPaused = false;
+            isCountingDown = false;
+            graceTimer = 1.2;
             score = 0;
             elapsedTime = 0;
             boostLevel = 0;
+            targetMaxAngle = BASE_MAX_ANGLE;
             currentMaxAngle = BASE_MAX_ANGLE;
+
+            // Если пользователь не калибровал вручную, ставим текущий угол как базовый ноль, чтобы лежачий телефон не фейлил из-за наклона стола/датчика
+            if (offsetBeta === 0 && offsetGamma === 0 && hasSensorData) {
+                offsetBeta = rawBeta;
+                offsetGamma = rawGamma;
+            }
+
+            targetTiltX = 0;
+            targetTiltY = 0;
             tiltX = 0;
             tiltY = 0;
 
             boostBtn.disabled = false;
-            boostBtn.textContent = '⚡ Ускорить (+x1.0 и уже зона)';
+            boostBtn.textContent = '⚡ Ускорить (+x0.5, окно уже)';
 
             menuScreen.classList.add('hidden');
             gameoverScreen.classList.add('hidden');
@@ -447,35 +471,36 @@
             requestAnimationFrame(gameLoop);
         }
 
-        // Ускорение: моментально повышает множитель и сужает допустимый угол
-        boostBtn.addEventListener('click', () => {
-            if (!isPlaying || isPaused) return;
-            if (currentMaxAngle <= MIN_MAX_ANGLE + 1) return;
+        // Ускорение: плавно сужаем окно и даём 1.2 сек защиты
+        boostBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            if (!isPlaying || isPaused || isCountingDown) return;
+            if (targetMaxAngle <= MIN_MAX_ANGLE + 0.5) return;
 
             boostLevel += 1;
-            // Каждое нажатие ускоряет "виртуальное" время на 15 секунд
-            elapsedTime += 15;
+            graceTimer = Math.max(graceTimer, 1.2);
+            targetMaxAngle = Math.max(MIN_MAX_ANGLE, targetMaxAngle - 1.5);
+
             if (navigator.vibrate) navigator.vibrate(35);
 
-            const projectedAngle = BASE_MAX_ANGLE - (elapsedTime * 0.15);
-            if (projectedAngle <= MIN_MAX_ANGLE + 1) {
+            if (targetMaxAngle <= MIN_MAX_ANGLE + 0.5) {
                 boostBtn.disabled = true;
-                boostBtn.textContent = '🔥 Максимальное ускорение!';
+                boostBtn.textContent = '🔥 Максимум ускорений!';
             }
         });
 
-        // Пауза
-        document.getElementById('pause-btn').addEventListener('click', () => {
-            if (!isPlaying || isPaused) return;
+        pauseBtn.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            if (!isPlaying || isPaused || isCountingDown) return;
             isPaused = true;
             body.classList.remove('shaking');
             pauseOverlay.classList.remove('hidden');
         });
 
-        // Продолжить с отсчётом 3-2-1
         document.getElementById('resume-btn').addEventListener('click', () => {
             pauseOverlay.classList.add('hidden');
             countdownOverlay.classList.remove('hidden');
+            isCountingDown = true;
             let count = 3;
             countdownText.textContent = count;
 
@@ -486,6 +511,10 @@
                 } else {
                     clearInterval(timer);
                     countdownOverlay.classList.add('hidden');
+                    isCountingDown = false;
+                    // Перекалибровываем текущее положение как точку возврата и даём 1.2с защиты
+                    recalibrateToCurrentPose();
+                    graceTimer = 1.2;
                     isPaused = false;
                     lastTime = performance.now();
                     requestAnimationFrame(gameLoop);
@@ -493,10 +522,10 @@
             }, 650);
         });
 
-        // Выход в меню из паузы
         document.getElementById('pause-menu-btn').addEventListener('click', () => {
             isPlaying = false;
             isPaused = false;
+            isCountingDown = false;
             body.classList.remove('shaking');
             body.style.backgroundColor = '#0f172a';
             pauseOverlay.classList.add('hidden');
@@ -507,6 +536,7 @@
         function endGame() {
             isPlaying = false;
             isPaused = false;
+            isCountingDown = false;
             body.classList.remove('shaking');
             body.style.backgroundColor = '#0f172a';
 
@@ -529,18 +559,29 @@
             if (event.beta === null || event.gamma === null) return;
             rawBeta = event.beta;
             rawGamma = event.gamma;
+            hasSensorData = true;
 
-            if (!isPlaying || isPaused) return;
-            tiltY = rawBeta - offsetBeta;
-            tiltX = rawGamma - offsetGamma;
+            if (!isPlaying || isPaused || isCountingDown) return;
+
+            let dy = rawBeta - offsetBeta;
+            let dx = rawGamma - offsetGamma;
+
+            // Защита от переворота ±180° через границу датчика
+            if (dy > 180) dy -= 360;
+            if (dy < -180) dy += 360;
+            if (dx > 90) dx -= 180;
+            if (dx < -90) dx += 180;
+
+            targetTiltY = dy;
+            targetTiltX = dx;
         });
 
         window.addEventListener('mousemove', (e) => {
-            if (!isPlaying || isPaused) return;
+            if (!isPlaying || isPaused || isCountingDown) return;
             const centerX = window.innerWidth / 2;
             const centerY = window.innerHeight / 2;
-            tiltX = ((e.clientX - centerX) / centerX) * 25;
-            tiltY = ((e.clientY - centerY) / centerY) * 25;
+            targetTiltX = ((e.clientX - centerX) / centerX) * 25;
+            targetTiltY = ((e.clientY - centerY) / centerY) * 25;
         });
 
         function updateBackgroundColor(dangerRatio) {
@@ -560,26 +601,42 @@
         }
 
         function gameLoop(now) {
-            if (!isPlaying || isPaused) return;
+            if (!isPlaying || isPaused || isCountingDown) return;
 
-            const dt = (now - lastTime) / 1000;
+            const dt = Math.min(0.1, (now - lastTime) / 1000);
             lastTime = now;
             elapsedTime += dt;
 
-            currentMaxAngle = Math.max(MIN_MAX_ANGLE, BASE_MAX_ANGLE - (elapsedTime * 0.15));
+            if (graceTimer > 0) {
+                graceTimer = Math.max(0, graceTimer - dt);
+            }
+
+            // Плавное сглаживание углов, чтобы микрошумы на столе не давали ложных фейлов
+            const smoothFactor = Math.min(1, dt * 12);
+            tiltX += (targetTiltX - tiltX) * smoothFactor;
+            tiltY += (targetTiltY - tiltY) * smoothFactor;
+
+            // Мёртвая зона ~0.8° для лежачего на столе телефона
+            const cleanX = Math.abs(tiltX) < 0.8 ? 0 : tiltX;
+            const cleanY = Math.abs(tiltY) < 0.8 ? 0 : tiltY;
+
+            const naturalMaxAngle = Math.max(MIN_MAX_ANGLE, BASE_MAX_ANGLE - (elapsedTime * 0.1));
+            const desiredMaxAngle = Math.min(naturalMaxAngle, targetMaxAngle);
+            currentMaxAngle += (desiredMaxAngle - currentMaxAngle) * Math.min(1, dt * 5);
+
             const zoneScale = currentMaxAngle / BASE_MAX_ANGLE;
             safeZone.style.transform = `scale(${zoneScale})`;
 
-            const totalTilt = Math.sqrt(tiltX * tiltX + tiltY * tiltY);
+            const totalTilt = Math.sqrt(cleanX * cleanX + cleanY * cleanY);
             const dangerRatio = Math.min(1, totalTilt / currentMaxAngle);
 
-            if (totalTilt >= currentMaxAngle) {
+            if (graceTimer <= 0 && totalTilt >= currentMaxAngle) {
                 endGame();
                 return;
             }
 
             const isPerfect = dangerRatio < 0.3;
-            const timeMultiplier = 1 + Math.floor(elapsedTime / 10) * 0.5 + (boostLevel * 0.25);
+            const timeMultiplier = 1 + Math.floor(elapsedTime / 10) * 0.5 + (boostLevel * 0.5);
             const totalMultiplier = isPerfect ? timeMultiplier * 1.5 : timeMultiplier;
 
             score += dt * 10 * totalMultiplier;
@@ -592,18 +649,18 @@
             updateBackgroundColor(dangerRatio);
 
             const maxOffset = 105;
-            const normX = Math.max(-1, Math.min(1, tiltX / currentMaxAngle));
-            const normY = Math.max(-1, Math.min(1, tiltY / currentMaxAngle));
+            const normX = Math.max(-1, Math.min(1, cleanX / currentMaxAngle));
+            const normY = Math.max(-1, Math.min(1, cleanY / currentMaxAngle));
             bubble.style.transform = `translate(${normX * maxOffset}px, ${normY * maxOffset}px)`;
 
-            if (dangerRatio > 0.75) {
+            if (graceTimer <= 0 && dangerRatio > 0.75) {
                 body.classList.add('shaking');
                 statusText.textContent = 'ОСТОРОЖНО! ВЫРАВНИВАЙ!';
                 if (navigator.vibrate && now - lastVibrate > 250) {
                     navigator.vibrate(30);
                     lastVibrate = now;
                 }
-            } else if (dangerRatio > 0.45) {
+            } else if (graceTimer <= 0 && dangerRatio > 0.45) {
                 body.classList.remove('shaking');
                 statusText.textContent = 'Начинает заваливаться...';
             } else {
@@ -623,3 +680,4 @@
     </script>
 </body>
 </html>
+
